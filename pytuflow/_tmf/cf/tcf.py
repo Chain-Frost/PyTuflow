@@ -63,8 +63,8 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     """
     TUFLOW_TYPE = const.CONTROLFILE.TCF
 
-    def __init__(self, fpath: PathLike | None = None, *,
-                 case_sensitivity: CaseSensitivity | None = None, **kwargs):
+    def __init__(self, fpath: typing.Optional[PathLike] = None, *,
+                 case_sensitivity: typing.Optional[CaseSensitivity] = None, **kwargs):
         """Load a model using a TUFLOW Linux filename-case policy.
 
         The optional ``CaseSensitivity`` enum identifies TUFLOW's -cs0
@@ -393,8 +393,8 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     def context(self,
                 run_context: str | dict[str, str] = '',
                 context: Context | None = None,
-                parent: ControlFileRunState | None = None,
-                *, file_resolution: FileResolution | None = None) -> 'TCFRunState':
+                parent: typing.Optional[ControlFileRunState] = None,
+                *, file_resolution: typing.Optional[FileResolution] = None) -> 'TCFRunState':
         """Create a run context with explicit file-resolution behaviour.
 
         ``FileResolution.EAGER`` is the default and keeps PyTuflow's
@@ -414,11 +414,56 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
 
     def collect_file_dependencies(
         self,
-        run_flags: typing.Iterable[str | dict[str, str]],
+        run_flags: typing.Iterable[typing.Union[str, dict[str, str]]],
     ) -> 'FragmentBatchResult':
         """Collect immutable, ordered file references for the specified runs.
 
-        No physical file or GIS inspection occurs during dependency collection.
+        Parameters
+        ----------
+        run_flags : iterable of str or dict of str to str
+            Actual scheduled scenario and event selections, in order.
+            Use TUFLOW command-line strings or mappings of flag names
+            to values. An empty string represents a run without flags.
+
+        Returns
+        -------
+        FragmentBatchResult
+            Ordered per-run dependency records, errors and fragment
+            evaluation statistics. Each reference retains command and
+            control-file ownership.
+
+        Raises
+        ------
+        ValueError
+            If no runs are supplied.
+
+        Notes
+        -----
+        Initial TCF loading parses control files and may read databases.
+        No physical input file or GIS inspection occurs during dependency
+        collection. Compatible fragments are reused within the call;
+        unsupported contexts use the ordinary evaluator. No persistent
+        cache or Cartesian product of scenario/event names is created.
+
+        See Also
+        --------
+        pytuflow.validate_batch_inputs : Collect and physically validate runs.
+        pytuflow.validate_dependencies : Inspect a dependency inventory.
+
+        Examples
+        --------
+        >>> from pathlib import Path
+        >>> from pytuflow import TCF
+        >>> model = TCF(Path("runs/model.tcf").resolve())
+        >>> runs = model.collect_file_dependencies(
+        ...     ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
+        ... )
+        >>> for run in runs.runs:
+        ...     if run.error:
+        ...         print(run.flags, run.error)
+        ...         continue
+        ...     for reference in run.file_references:
+        ...         print(reference.path_pattern, reference.layer_pattern)
         """
         from ..fragment_dependencies import collect_file_dependencies
         return collect_file_dependencies(self, run_flags)
