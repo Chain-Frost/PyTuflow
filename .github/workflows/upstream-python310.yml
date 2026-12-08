@@ -1,0 +1,95 @@
+name: Upstream Python 3.10 compatibility
+
+on:
+  push:
+    branches: [ci-validation/upstream-python310]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, python: '3.10'}
+          - {os: ubuntu-22.04, python: '3.11'}
+          - {os: windows-2022, python: '3.10'}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 0e2eca3a96de1e81fae74f93006345427b0f6ef0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Confirm candidate and production syntax
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "0e2eca3a96de1e81fae74f93006345427b0f6ef0"
+          python -c "import ast, subprocess; from pathlib import Path; files = subprocess.check_output(['git', 'ls-files', 'pytuflow/*.py'], text=True).splitlines(); [ast.parse(Path(p).read_bytes(), filename=p, feature_version=(3,10)) for p in files]; print(len(files), 'production Python files parsed')"
+      - name: Build and install wheel with normal dependency resolution
+        shell: bash
+        run: |
+          python -m pip install build pytest
+          python -m build --wheel
+          python -m pip install dist/*.whl
+          python -m pip check
+          python -m pip freeze
+      - name: Reproduce exactly three upstream failures on Python 3.10
+        if: matrix.python == '3.10'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          import tempfile
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          baseline = "f2b1ec8e80d6ddf02fdd49c409eda5a3fca2687f"
+          candidate = "0e2eca3a96de1e81fae74f93006345427b0f6ef0"
+          test = Path("tests/test_python310_compatibility.py")
+          expected = test.read_bytes()
+          with tempfile.TemporaryDirectory() as tmp:
+              receipt = Path(tmp) / "baseline.xml"
+              subprocess.run(["git", "checkout", "--detach", baseline], check=True)
+              try:
+                  test.write_bytes(expected)
+                  result = subprocess.run([sys.executable, "-m", "pytest", "-q", str(test), f"--junitxml={receipt}"])
+                  cases = list(ET.parse(receipt).getroot().iter("testcase"))
+                  failed = [c.attrib["name"] for c in cases if c.find("failure") is not None]
+                  errors = [c.attrib["name"] for c in cases if c.find("error") is not None]
+                  print("Baseline failures:", failed, "Errors:", errors)
+                  assert result.returncode == 1 and not errors and len(failed) == 3, (result.returncode, failed, errors)
+                  assert sum(n.startswith("test_template_relative_paths") for n in failed) == 1
+                  assert sum(n.startswith("test_tcf_iso_time") and "Z" in n for n in failed) == 1
+                  assert sum(n.startswith("test_ncmesh_reference_time") and "Z" in n for n in failed) == 1
+              finally:
+                  test.unlink(missing_ok=True)
+                  subprocess.run(["git", "checkout", "--detach", candidate], check=True)
+          PY
+      - name: Candidate source regressions
+        shell: bash
+        run: |
+          python -m pytest -q -ra tests/test_python310_compatibility.py tests/project/test_template_engine.py
+      - name: Installed wheel regressions outside checkout
+        shell: bash
+        run: |
+          python - <<'PY'
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as tmp:
+              test = shutil.copyfile("tests/test_python310_compatibility.py", Path(tmp) / "test_python310_compatibility.py")
+              subprocess.run([sys.executable, "-I", "-c", "import pytuflow; from importlib.metadata import version; print(pytuflow.__file__, version('pytuflow'))"], cwd=tmp, check=True)
+              subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", str(test)], cwd=tmp, check=True)
+          PY
