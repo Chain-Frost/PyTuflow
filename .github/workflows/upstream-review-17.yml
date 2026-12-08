@@ -1,0 +1,57 @@
+name: Upstream PR 17 review validation
+
+on:
+  push:
+    branches: [ci-validation/upstream-review-17]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  focused:
+    name: Focused review tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: '3.11'}
+          - {os: windows-2022, python: '3.11'}
+          - {os: windows-2022, python: '3.12'}
+          - {os: windows-2022, python: '3.14'}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d8e118d181b703c08f8e47c30715891651c38838
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Verify exact candidate and Python 3.11 grammar
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "d8e118d181b703c08f8e47c30715891651c38838"
+          python -c "import ast, subprocess; from pathlib import Path; files = subprocess.check_output(['git', 'ls-files', '*.py'], text=True).splitlines(); [ast.parse(Path(p).read_bytes(), filename=p, feature_version=(3, 11)) for p in files]; print(len(files), 'Python files parsed')"
+      - name: Install candidate and tools
+        run: python -m pip install -e . pytest build hatchling
+      - name: Review regressions and existing feature coverage
+        run: >-
+          python -m pytest -q -ra
+          tests/tmf/test_database.py::test_database_case_insensitive
+          tests/tmf/test_input.py::test_case_insensitive_path
+          tests/tmf/test_input.py::test_case_insensitive_path_from_cf
+          tests/test_linux_deferred_parity.py
+          tests/test_resolution_modes.py
+          tests/test_batch_validation_mvp.py
+          tests/test_input_validation.py
+          tests/test_crs_validation.py
+          tests/test_raster_header_validation.py
+      - name: Build and validate installed wheel
+        shell: bash
+        run: |
+          python -m build --wheel
+          python -m pip uninstall -y pytuflow
+          python -m pip install --no-deps dist/*.whl
+          python -c "import pathlib, subprocess, sys, tempfile; smoke = pathlib.Path('tests/typing/installed_batch_validation_smoke.py').resolve(); d = tempfile.TemporaryDirectory(); subprocess.run([sys.executable, '-I', str(smoke)], cwd=d.name, check=True)"
