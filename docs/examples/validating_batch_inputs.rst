@@ -14,12 +14,14 @@ Checking a Model
 ----------------
 
 Load the model and supply a list containing one empty flag string, as
-this example does not require scenario or event selections.
+this example does not require scenario or event selections. Use an absolute
+control-file path for nested control-file resolution.
 
 .. code-block:: pycon
 
+    >>> from pathlib import Path
     >>> from pytuflow import TCF, validate_batch_inputs
-    >>> model = TCF('path/to/EG00_001.tcf')
+    >>> model = TCF(Path('path/to/EG00_001.tcf').resolve())
     >>> result = validate_batch_inputs(model, [''])
     >>> result.validation.run_count
     1
@@ -50,7 +52,7 @@ scenarios and Q10 and Q100 events:
 .. code-block:: python
 
     run_flags = ['-s1 Existing -e1 Q10', '-s1 Proposed -e1 Q100']
-    result = validate_batch_inputs('runs/model.tcf', run_flags)
+    result = validate_batch_inputs(Path('runs/model.tcf').resolve(), run_flags)
 
 The flags above are illustrative; replace them with the selections
 from your model. The validator does not generate combinations for you.

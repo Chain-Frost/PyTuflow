@@ -217,6 +217,11 @@ class ValidationReport:
         Number of additional NetCDF subdataset open attempts, excluding root opens.
     crs_sources_examined : int
         Number of unique existing spatial paths inspected for CRS metadata.
+    passed : bool
+        True when at least one run was inspected and every finding is
+        present or advisory.
+    warnings : tuple of ValidationFinding
+        Advisory CRS diagnostics in report order.
 
     Notes
     -----
@@ -1053,8 +1058,9 @@ def validate_dependencies(
     --------
     Load a model, collect its dependencies and inspect those references:
 
+    >>> from pathlib import Path
     >>> from pytuflow import TCF, ValidationOptions, validate_dependencies
-    >>> model = TCF("path/to/EG00_001.tcf")
+    >>> model = TCF(Path("path/to/EG00_001.tcf").resolve())
     >>> dependencies = model.collect_file_dependencies([""])
     >>> report = validate_dependencies(
     ...     dependencies, model=model,

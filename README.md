@@ -48,9 +48,10 @@ The best place to get started is the [Load and Run a TUFLOW Model](https://docs.
 Use batch input validation to check the files needed by specific scenario and event runs before launching TUFLOW. Pass the simulation flags you intend to run:
 
 ```python
+from pathlib import Path
 from pytuflow import TCF, validate_batch_inputs
 
-model = TCF("runs/model.tcf")
+model = TCF(Path("runs/model.tcf").resolve())
 run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
 report = validate_batch_inputs(model, run_flags)
 

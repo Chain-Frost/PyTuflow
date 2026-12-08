@@ -452,8 +452,9 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
 
         Examples
         --------
+        >>> from pathlib import Path
         >>> from pytuflow import TCF
-        >>> model = TCF("runs/model.tcf")
+        >>> model = TCF(Path("runs/model.tcf").resolve())
         >>> runs = model.collect_file_dependencies(
         ...     ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
         ... )

@@ -53,6 +53,12 @@ class BatchValidationResult:
         Number of additional GIS-linked source references discovered.
     gis_files_scanned : int
         Number of GIS file/layer inspections for linked source discovery.
+    passed : bool
+        True if both dependency collection and physical validation pass.
+    issues : tuple of ValidationFinding
+        Non-advisory missing, unresolved or unsupported requirements.
+    warnings : tuple of ValidationFinding
+        Advisory CRS diagnostics in report order.
 
     Notes
     -----
@@ -210,8 +216,9 @@ def validate_batch_inputs(
     --------
     Check a batch of planned scenario/event selections for your model:
 
+    >>> from pathlib import Path
     >>> from pytuflow import TCF, validate_batch_inputs
-    >>> model = TCF("runs/model.tcf")
+    >>> model = TCF(Path("runs/model.tcf").resolve())
     >>> run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
     >>> result = validate_batch_inputs(model, run_flags)
     >>> for issue in result.issues:
@@ -225,7 +232,8 @@ def validate_batch_inputs(
     ...     maximum_directory_entries=50_000,
     ... )
     >>> result = validate_batch_inputs(
-    ...     "runs/model.tcf", [{"s1": "Existing", "e1": "Q10"}], options=options,
+    ...     Path("runs/model.tcf").resolve(),
+    ...     [{"s1": "Existing", "e1": "Q10"}], options=options,
     ... )
     >>> result.validation.run_count
     1
