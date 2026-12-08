@@ -79,9 +79,9 @@ def _model(tmp_path: Path) -> Path:
         con.execute("CREATE TABLE gpkg_geometry_columns "
                     "(table_name TEXT, column_name TEXT, geometry_type_name TEXT)")
         con.execute("INSERT INTO gpkg_geometry_columns VALUES ('2d_bc_lines', 'geom', 'LINESTRING')")
-        con.execute("CREATE TABLE 2d_bc_lines (fid INTEGER PRIMARY KEY, geom BLOB, "
+        con.execute('CREATE TABLE "2d_bc_lines" (fid INTEGER PRIMARY KEY, geom BLOB, '
                     "Type TEXT, Flags TEXT, Name TEXT, f4 TEXT, f5 TEXT, f6 TEXT, f7 TEXT, b REAL)")
-        con.execute("INSERT INTO 2d_bc_lines (Type, Flags, Name) VALUES ('QT', '', 'Inlet')")
+        con.execute('INSERT INTO "2d_bc_lines" (Type, Flags, Name) VALUES (?, ?, ?)', ("QT", "", "Inlet"))
     for name in ("terrain_EXG.asc", "terrain_DEV.asc", "inline.asc", "rain.asc"):
         (root / "data" / name).touch()
     return top
