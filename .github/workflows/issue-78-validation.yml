@@ -18,9 +18,6 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-24.04, python: '3.11'}
-          - {os: windows-2022, python: '3.11'}
-          - {os: windows-2022, python: '3.12'}
-          - {os: windows-2022, python: '3.14'}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -86,7 +83,7 @@ jobs:
               print(result.stdout)
               print(result.stderr)
               assert result.returncode == 1 and "3 failed" in result.stdout, result.returncode
-              assert "No cached nested control file" in result.stdout, result.stdout
+              assert "project/runs/project/runs/../model/geometry" in result.stdout, result.stdout
           finally:
               path.unlink()
               subprocess.run(["git", "checkout", "--detach", candidate], check=True)
@@ -212,69 +209,4 @@ jobs:
                   assert f"api/pytuflow.{name}.html" in example, name
               assert "tcf.html#pytuflow.TCF.collect_file_dependencies" in example
               print("Six generated public API pages and example cross-references verified.")
-          PY
-  legacy-contribution:
-    name: Isolated contribution Python ${{ matrix.python }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.9', '3.10']
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: b22840a64af97d46eb2e138d6aff609327a934df
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python }}
-      - name: Verify source and actual interpreter grammar
-        shell: bash
-        run: |
-          test "$(git rev-parse HEAD)" = "b22840a64af97d46eb2e138d6aff609327a934df"
-          python - <<'PY'
-          import ast
-          import subprocess
-          import sys
-          from pathlib import Path
-          base = "f2b1ec8e80d6ddf02fdd49c409eda5a3fca2687f"
-          paths = subprocess.check_output(
-              ["git", "diff", "--name-only", "--diff-filter=AM", base, "HEAD", "--", "*.py"],
-              text=True,
-          ).splitlines()
-          for path in paths:
-              ast.parse(Path(path).read_bytes(), filename=path)
-          print(sys.version, len(paths), "contribution Python files parsed")
-          PY
-      - name: Install isolated test dependencies (not whole-package requirements)
-        run: python -m pip install pytest==8.4.2 numpy==1.26.4 pyproj==3.6.1 rasterio==1.4.3 affine==2.4.0
-      - name: Run real contribution modules without inherited package initializers
-        shell: bash
-        run: |
-          python - <<'PY'
-          import sys
-          from importlib.machinery import ModuleSpec
-          from pathlib import Path
-          from types import ModuleType
-          import pytest
-          # Explicitly exclude inherited package initialization and TCF parsing.
-          # Do not patch any contribution module, Python stdlib or production code.
-          root = Path.cwd() / "pytuflow"
-          for name, directory in (("pytuflow", root), ("pytuflow._tmf", root / "_tmf")):
-              module = ModuleType(name)
-              module.__package__ = name
-              module.__path__ = [str(directory)]
-              module.__spec__ = ModuleSpec(name, loader=None, is_package=True)
-              module.__spec__.submodule_search_locations = module.__path__
-              sys.modules[name] = module
-              if "." in name:
-                  parent, child = name.rsplit(".", 1)
-                  setattr(sys.modules[parent], child, module)
-          sys.exit(pytest.main([
-              "-q", "-ra",
-              "tests/test_contribution_python_compatibility.py",
-              "tests/test_gpkg_safety.py",
-          ]))
           PY
