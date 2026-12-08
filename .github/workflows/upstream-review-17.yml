@@ -24,8 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: b7f808a5caa2c6ed1c2b53384018f9f83580bb93
-          fetch-depth: 3
+          ref: e88c7e49d92f2c62bab59b30fc58e5bc11846a15
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -33,7 +33,7 @@ jobs:
       - name: Verify exact candidate and Python 3.11 grammar
         shell: bash
         run: |
-          test "$(git rev-parse HEAD)" = "b7f808a5caa2c6ed1c2b53384018f9f83580bb93"
+          test "$(git rev-parse HEAD)" = "e88c7e49d92f2c62bab59b30fc58e5bc11846a15"
           python -c "import ast, subprocess; from pathlib import Path; files = subprocess.check_output(['git', 'ls-files', '*.py'], text=True).splitlines(); [ast.parse(Path(p).read_bytes(), filename=p, feature_version=(3, 11)) for p in files]; print(len(files), 'Python files parsed')"
       - name: Install pinned regression environment
         id: install
@@ -75,7 +75,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
           baseline = "0121101650fd8e931af8d09cadb23bd43f6fefbd"
-          candidate = "b7f808a5caa2c6ed1c2b53384018f9f83580bb93"
+          candidate = "e88c7e49d92f2c62bab59b30fc58e5bc11846a15"
           nodes = ["tests/tmf/test_database.py::test_database_case_insensitive","tests/tmf/test_input.py::test_case_insensitive_path","tests/tmf/test_input.py::test_case_insensitive_path_from_cf"]
           subprocess.run(["git", "checkout", "--detach", baseline], check=True)
           try:
@@ -104,9 +104,39 @@ jobs:
           tests/test_input_validation.py
           tests/test_crs_validation.py
           tests/test_raster_header_validation.py
-      - name: Example model diagnostic
+      - name: Reproduce relative path defect and check absolute-path example
         if: runner.os == 'Linux' && steps.tests.outcome == 'success'
-        run: python -c "from pytuflow import TCF, validate_batch_inputs; m = TCF('tests/tmf/test_datasets/models/shp/runs/EG00_001.tcf'); r = validate_batch_inputs(m, ['']); print('run_count:', r.validation.run_count, 'passed:', r.passed, 'issues:', len(r.issues), 'warnings:', len(r.warnings)); print(*r.issues, sep='\n')"
+        shell: bash
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          probe = '''
+          from pathlib import Path
+          from pytuflow import TCF
+          from pytuflow.batch_validation import validate_batch_inputs
+          model = Path("tests/tmf/test_datasets/models/shp/runs/EG00_001.tcf")
+          relative = validate_batch_inputs(TCF(model), [""])
+          absolute = validate_batch_inputs(TCF(model.resolve()), [""])
+          for label, result in (("relative", relative), ("absolute", absolute)):
+              print(label, "run_count:", result.validation.run_count,
+                    "passed:", result.passed, "issues:", len(result.issues),
+                    "warnings:", len(result.warnings))
+              for issue in result.issues:
+                  print(issue)
+          assert any("No cached nested control file" in issue.detail for issue in relative.issues)
+          assert absolute.validation.run_count == 1
+          assert not any(issue.kind == "context" for issue in absolute.issues), absolute.issues
+          '''
+          baseline = "0121101650fd8e931af8d09cadb23bd43f6fefbd"
+          candidate = "e88c7e49d92f2c62bab59b30fc58e5bc11846a15"
+          subprocess.run(["git", "checkout", "--detach", baseline], check=True)
+          try:
+              subprocess.run([sys.executable, "-c", probe], check=True)
+          finally:
+              subprocess.run(["git", "checkout", "--detach", candidate], check=True)
+          subprocess.run([sys.executable, "-c", probe], check=True)
+          PY
       - name: Build and validate installed wheel
         if: always() && steps.tests.outcome == 'success'
         shell: bash
@@ -140,8 +170,8 @@ jobs:
               output = work / "html"
               source.mkdir()
               (source / "_templates").mkdir()
-              shutil.copyfile(repo / "docs/_templates/custom-class-template.rst",
-                              source / "_templates/custom-class-template.rst")
+              shutil.copyfile(repo / "docs/_templates/validation-class-template.rst",
+                              source / "_templates/validation-class-template.rst")
               shutil.copyfile(repo / "docs/examples/validating_batch_inputs.rst",
                               source / "validating_batch_inputs.rst")
               api = (repo / "docs/api.rst").read_text(encoding="utf-8")
