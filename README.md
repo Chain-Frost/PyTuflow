@@ -20,10 +20,17 @@ pip install pytuflow
 
 ## Dependencies
 
-PyTUFLOW supports Python **3.11–3.14** in this fork. The default `pip install pytuflow`
-installs the declared dependencies, including **netCDF4**, **Shapely**, NumPy,
-pandas, h5py, PyVista, GeoPandas and rasterio. These are not optional extras,
-and no lightweight `pytuflow[core]` distribution is currently provided.
+In this fork the default installation supports control files and tabular results without
+PyVista or VTK. Install the mesh extra from the fork checkout for PyVista-backed mesh
+geometry, extraction and `mesh_dataset()`:
+
+```bash
+python -m pip install ".[mesh]"
+```
+
+For an installed fork wheel, use the wheel path with `[mesh]` appended. Installing the
+base package does not remove a previously installed mesh stack. The base requirements
+still include NumPy, pandas, GeoPandas, Shapely, h5py, netCDF4 and rasterio.
 
 - **GDAL/OGR Python bindings**: Additional native bindings are needed for
   GDAL-specific GIS functionality, including some `GisInput` operations.
@@ -37,10 +44,6 @@ and no lightweight `pytuflow[core]` distribution is currently provided.
 On Windows, use a compatible GDAL distribution where native bindings are needed.
 A QGIS/OSGeo4W Python interpreter is distinct from the ordinary Python launcher.
 See the [QGIS environment guide](https://docs.tuflow.com/pytuflow/examples/working_with_tuflow_outputs/#qgis-environment).
-
-Changing extras cannot remove packages already required by the default
-installation. A smaller core distribution would require a separately reviewed
-compatibility/dependency migration.
 
 ## Quickstart
 
