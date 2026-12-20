@@ -20,12 +20,18 @@ pip install pytuflow
 
 ## Dependencies
 
-Most dependencies are automatically installed when you install pytuflow. There are a few additional dependencies
-that are not automatically installed, but are very useful as they will extend the functionality of pytuflow. These
-are:
+In this fork the default installation supports control files and tabular results without
+PyVista or VTK. Install the mesh extra from the fork checkout for PyVista-backed mesh
+geometry, extraction and `mesh_dataset()`:
 
-- **netCDF4**: This is required for reading any netCDF files, for example, the ``NC`` time-series output format, or
-  the ``NC`` map output format. It also allows for reading of the ``XMDF`` header information.
+```bash
+python -m pip install ".[mesh]"
+```
+
+For an installed fork wheel, use the wheel path with `[mesh]` appended. Installing the
+base package does not remove a previously installed mesh stack. The base requirements
+still include NumPy, pandas, GeoPandas, Shapely, h5py, netCDF4 and rasterio.
+
 - **GDAL**: This is required for reading GIS files, which extends the :class:`GisInput<pytuflow.GisInput>` class and
   allows the use of GIS files as locations to extract data from map outputs.
 - **shapely**: Needed for extracting section data from map output formats.

@@ -1,0 +1,54 @@
+name: Base wheel and mesh extra
+on:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - ".github/workflows/mesh-install.yml"
+      - "pytuflow/_outputs/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wheel:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the base wheel with dependency resolution
+        run: python -m pip install .
+      - run: python -m pip check
+      - name: Check installed imports and the optional dependency marker
+        shell: python -I {0}
+        run: |
+          from importlib.metadata import distribution
+          from importlib.util import find_spec
+          from pathlib import Path
+          from packaging.requirements import Requirement
+          import pytuflow
+          from pytuflow import TCF, TGC
+          from pytuflow._outputs.mesh import Mesh
+          from pytuflow._outputs.pymesh import PyMesh
+
+          dist = distribution("pytuflow")
+          assert Path(pytuflow.__file__).samefile(dist.locate_file("pytuflow/__init__.py"))
+          assert all(find_spec(name) is None for name in ("pyvista", "vtk", "vtkmodules"))
+          assert not PyMesh.pv_available()
+          try:
+              Mesh.mesh_dataset(None)
+          except ImportError as exc:
+              assert "pyvista" in str(exc).lower()
+          else:
+              raise AssertionError("Mesh operation did not report the missing backend")
+          assert "mesh" in dist.metadata.get_all("Provides-Extra", [])
+          deps = [Requirement(r) for r in dist.requires]
+          mesh, = [r for r in deps if r.name == "pyvista"]
+          assert str(mesh.specifier) == ">=0.48.2"
+          assert mesh.marker and mesh.marker.evaluate({"extra": "mesh"})
+          assert not mesh.marker.evaluate({"extra": ""})
