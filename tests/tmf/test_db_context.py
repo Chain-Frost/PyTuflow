@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import pandas as pd
 import pytest
+
+from pytuflow import TCF
 
 from pytuflow._tmf.context import Context
 from pytuflow._tmf.db.db_run_state import DatabaseRunState
@@ -200,3 +203,42 @@ def test_bc_dbase_value_key_error():
         raise e
     finally:
         file.unlink()
+
+
+@pytest.mark.parametrize(
+    ('event', 'depths'),
+    [
+        ('AEP1_60_FL', [0.0, 12.0, 6.0, 3.0, 3.0, 0.0]),
+        ('AEP2_60_FL', [0.0, 10.0, float('nan'), 2.0, 2.0, 0.0]),
+    ],
+)
+def test_bc_rainfall_preserves_event_values_and_time_index(
+    tmp_path: Path, event: str, depths: list[float],
+) -> None:
+    (tmp_path / 'model.tcf').write_text(
+        'Event File == Event_File.tef\nBC Database == bc_dbase.csv\n', encoding='utf-8'
+    )
+    (tmp_path / 'Event_File.tef').write_text(
+        'Define Event == AEP1_60_FL\n'
+        '    BC Event Source == ~NSTORM~ | AEP1_60_FL\n'
+        'End Define\n'
+        'Define Event == AEP2_60_FL\n'
+        '    BC Event Source == ~NSTORM~ | AEP2_60_FL\n'
+        'End Define\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'bc_dbase.csv').write_text(
+        'Name,Source,Column 1,Column 2\nRF,rain.csv,Time,~NSTORM~\n', encoding='utf-8'
+    )
+    (tmp_path / 'rain.csv').write_text(
+        'Time,AEP1_60_FL,AEP2_60_FL\n'
+        '0.0,0.0,0.0\n0.25,12.0,10.0\n0.5,6.0,\n0.75,3.0,2.0\n1.0,3.0,2.0\n1.25,0.0,0.0\n',
+        encoding='utf-8',
+    )
+
+    actual = TCF(tmp_path / 'model.tcf').context({'e1': event}).bc_dbase().value('RF')
+
+    expected = pd.DataFrame(
+        {event: depths}, index=pd.Index([0.0, 0.25, 0.5, 0.75, 1.0, 1.25], name='Time')
+    )
+    pd.testing.assert_frame_equal(actual, expected)
